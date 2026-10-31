@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "prometheus": {
+      "command": "node",
+      "args": ["/absolute/path/to/mcp-prometheus/dist/cli.js"],
+      "env": {
+        "PROMETHEUS_URL": "https://prometheus.example.com",
+        "PROMETHEUS_USERNAME": "",
+        "PROMETHEUS_PASSWORD": ""
+      }
+    }
+  }
+}

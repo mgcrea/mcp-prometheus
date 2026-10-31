@@ -1,0 +1,170 @@
+import { z } from "zod";
+
+const ConfigSchema = z
+  .object({
+    /**
+     * The Prometheus base URL, including any path prefix the server is mounted
+     * under (`--web.route-prefix`, or Mimir's `/prometheus`). API paths are
+     * appended to it, so `https://host/prometheus` reaches
+     * `https://host/prometheus/api/v1/query`.
+     */
+    url: z.url().optional(),
+    username: z.string().min(1).optional(),
+    password: z.string().min(1).optional(),
+    token: z.string().min(1).optional(),
+    /**
+     * Extra request headers, for what neither basic nor bearer auth covers:
+     * `X-Scope-OrgID` on Mimir/Cortex/Thanos, a Cloudflare Access service token.
+     */
+    headers: z.record(z.string(), z.string()).default({}),
+    allowWrites: z.boolean().default(false),
+    /** Seconds. Sent to Prometheus as the query `timeout`, and bounds the HTTP request. */
+    timeoutSeconds: z.number().positive().max(600).default(30),
+    maxRetries: z.number().int().nonnegative().max(10).default(2),
+    uiLinks: z.boolean().default(true),
+    /**
+     * Problems found while reading the environment. Deliberately data, not a
+     * thrown error: an MCP server that exits on startup shows up in the client
+     * as a bare "Connection closed", with stderr swallowed, so the one message
+     * that would have explained the problem never reaches anyone. These are
+     * reported through prometheus_auth_status instead.
+     */
+    problems: z.array(z.string()).default([]),
+  })
+  .strict();
+
+export type Config = z.infer<typeof ConfigSchema>;
+
+export type AuthMode = "basic" | "bearer" | "none";
+
+const parseBool = (value: string | undefined): boolean | undefined => {
+  const t = trimmed(value);
+  if (t === undefined) return undefined;
+  return ["1", "true", "yes", "on"].includes(t.toLowerCase());
+};
+
+const parseNumber = (value: string | undefined): number | undefined => {
+  const t = trimmed(value);
+  if (t === undefined) return undefined;
+  const n = Number(t);
+  return Number.isFinite(n) ? n : undefined;
+};
+
+/** Maps "" to undefined, so an empty env var means "unset" rather than "empty". */
+const trimmed = (value: string | undefined): string | undefined => {
+  const t = value?.trim();
+  return t ? t : undefined;
+};
+
+const parseHeaders = (
+  value: string | undefined,
+  problems: string[],
+): Record<string, string> | undefined => {
+  const t = trimmed(value);
+  if (t === undefined) return undefined;
+  try {
+    const parsed: unknown = JSON.parse(t);
+    if (
+      typeof parsed === "object" &&
+      parsed !== null &&
+      !Array.isArray(parsed) &&
+      Object.values(parsed).every((v) => typeof v === "string")
+    ) {
+      return parsed as Record<string, string>;
+    }
+  } catch {
+    // Reported below.
+  }
+  problems.push(
+    'PROMETHEUS_HEADERS must be a JSON object of string values, e.g. {"X-Scope-OrgID":"tenant-1"}.',
+  );
+  return undefined;
+};
+
+/**
+ * Environment only: the server persists nothing of its own, so there is no
+ * config file to merge with.
+ */
+export const loadConfig = (env: NodeJS.ProcessEnv = process.env): Config => {
+  const problems: string[] = [];
+
+  let url = trimmed(env.PROMETHEUS_URL);
+  if (url !== undefined) {
+    try {
+      const parsed = new URL(url);
+      if (parsed.username || parsed.password) {
+        // Credentials in the URL would be printed by every log line and error
+        // message that names the URL. Move them where they are never echoed.
+        problems.push(
+          "PROMETHEUS_URL contains credentials. Move them to PROMETHEUS_USERNAME and " +
+            "PROMETHEUS_PASSWORD, which are never echoed back.",
+        );
+        url = undefined;
+      } else if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+        problems.push(`PROMETHEUS_URL must be http(s), got ${parsed.protocol}`);
+        url = undefined;
+      }
+    } catch {
+      problems.push("PROMETHEUS_URL is not a valid URL, e.g. https://prometheus.example.com");
+      url = undefined;
+    }
+  }
+
+  const username = trimmed(env.PROMETHEUS_USERNAME);
+  const password = trimmed(env.PROMETHEUS_PASSWORD);
+  const token = trimmed(env.PROMETHEUS_TOKEN);
+  if ((username === undefined) !== (password === undefined)) {
+    problems.push(
+      "Set both PROMETHEUS_USERNAME and PROMETHEUS_PASSWORD for basic auth, or neither.",
+    );
+  }
+  if (token !== undefined && (username !== undefined || password !== undefined)) {
+    // Not guessed: whichever one won, half the configuration would be silently ignored.
+    problems.push("PROMETHEUS_TOKEN and PROMETHEUS_USERNAME/PASSWORD are both set; keep only one.");
+  }
+
+  const timeoutSeconds = parseNumber(env.PROMETHEUS_TIMEOUT);
+  const maxRetries = parseNumber(env.PROMETHEUS_MAX_RETRIES);
+
+  return ConfigSchema.parse({
+    url,
+    username,
+    password,
+    token,
+    headers: parseHeaders(env.PROMETHEUS_HEADERS, problems),
+    allowWrites: parseBool(env.PROMETHEUS_ALLOW_WRITES),
+    timeoutSeconds:
+      timeoutSeconds !== undefined && timeoutSeconds > 0 && timeoutSeconds <= 600
+        ? timeoutSeconds
+        : undefined,
+    maxRetries:
+      maxRetries !== undefined &&
+      Number.isInteger(maxRetries) &&
+      maxRetries >= 0 &&
+      maxRetries <= 10
+        ? maxRetries
+        : undefined,
+    uiLinks: parseBool(env.PROMETHEUS_UI_LINKS),
+    problems,
+  });
+};
+
+export const authMode = (config: Config): AuthMode =>
+  config.token ? "bearer" : config.username && config.password ? "basic" : "none";
+
+/** A URL and no contradictions. Prometheus itself needs no auth, so none is required. */
+export const isConfigured = (config: Config): boolean =>
+  Boolean(config.url) && config.problems.length === 0;
+
+/** Returned by prometheus_auth_status and printed to stderr at startup. */
+export const setupInstructions = (config: Config): string[] => [
+  ...config.problems,
+  ...(config.url || config.problems.some((p) => p.startsWith("PROMETHEUS_URL"))
+    ? []
+    : [
+        "Set PROMETHEUS_URL to the Prometheus base URL (e.g. https://prometheus.example.com, " +
+          "including any path prefix), then restart the server. Add PROMETHEUS_USERNAME and " +
+          "PROMETHEUS_PASSWORD for basic auth, or PROMETHEUS_TOKEN for a bearer token, if a " +
+          "proxy in front of it requires one.",
+      ]),
+];
