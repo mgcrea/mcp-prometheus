@@ -222,6 +222,21 @@ export class PrometheusClient {
         });
       }
 
+      // No Prometheus endpoint answers HTML. A 2xx page is a proxy's sign-in
+      // page, reached through a redirect fetch followed; read as data, it
+      // would make a tool crash on its shape or report the server reachable.
+      if (!envelope && isHtml(parsed)) {
+        throw new PrometheusApiError(
+          `${method} ${path} answered with an HTML page, not the Prometheus API (HTTP ${res.status})`,
+          {
+            status: res.status,
+            remedy:
+              "Something in front of Prometheus answered instead, usually an SSO proxy's login " +
+              "page. Check the credentials it expects (PROMETHEUS_TOKEN, or PROMETHEUS_HEADERS " +
+              "for a service token), and that PROMETHEUS_URL points at Prometheus itself.",
+          },
+        );
+      }
       if (!envelope) return { data: parsed as T };
       return {
         data: envelope.data as T,

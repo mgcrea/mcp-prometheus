@@ -176,6 +176,30 @@ describe("auth", () => {
     expect(res.details).toBeUndefined();
   });
 
+  it("treats a login page answering 200 as unreachable, not as an answer", async () => {
+    // An SSO proxy (oauth2-proxy, Cloudflare Access, ingress auth-signin)
+    // redirects to its sign-in page, which fetch follows to a 200.
+    const login = new Response("<!doctype html><html><title>Sign in</title></html>", {
+      status: 200,
+      headers: { "content-type": "text/html" },
+    });
+    const fetchMock = routes(
+      Object.fromEntries(
+        [...Object.keys(identity), "/api/v1/query"].map((p) => [p, login.clone()]),
+      ),
+    );
+    const h = await connect(BASE_ENV, fetchMock);
+
+    const status = await h.call("prometheus_auth_status");
+    expect(status.reachable).toBe(false);
+    expect(status.remedy).toMatch(/login page/);
+
+    const res = await h.call("prometheus_query", { query: "up" });
+    expect(res.isToolError).toBe(true);
+    expect(res.error).toMatch(/HTML/);
+    expect(res.remedy).toMatch(/login page/);
+  });
+
   it("lists header names but never their values", async () => {
     const h = await connect(
       { ...BASE_ENV, PROMETHEUS_HEADERS: '{"X-Scope-OrgID":"secret-tenant"}' },
