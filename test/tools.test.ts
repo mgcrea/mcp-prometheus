@@ -423,6 +423,14 @@ describe("discovery", () => {
     expect((h.urls()[0] as URL).searchParams.get("start")).toBe(String(NOW - 3600));
   });
 
+  it("takes the default hour back from end, so a past end alone is not an empty window", async () => {
+    const h = await connect(BASE_ENV, routes({ "/api/v1/labels": ["job"] }));
+    await h.call("prometheus_list_labels", { end: "now-2d" });
+    const params = (h.urls()[0] as URL).searchParams;
+    expect(params.get("end")).toBe(String(NOW - 2 * 86_400));
+    expect(params.get("start")).toBe(String(NOW - 2 * 86_400 - 3600));
+  });
+
   it("describes a histogram by its base name", async () => {
     const fetchMock = routes({
       "/api/v1/metadata": { req_seconds: [{ type: "histogram", help: "Latency.", unit: "" }] },

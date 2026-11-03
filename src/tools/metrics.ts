@@ -19,6 +19,7 @@ import { matches, searchArg, selectorArg, timeArg, withNotes, wrap } from "#/too
  * ever did. The last hour is what people mean by "exist".
  */
 const DEFAULT_WINDOW = "now-1h";
+const DEFAULT_WINDOW_SECONDS = 3600;
 
 const METRIC_NAME_LABEL = "__name__";
 
@@ -54,9 +55,12 @@ export const registerMetricTools = (
 ): void => {
   const window = (start: string | undefined, end: string | undefined) => {
     const now = ctx.now();
+    const endAt = end !== undefined ? parseTime(end, now) : now;
+    // The default hour ends at `end`, as in prometheus_query_range: with a past
+    // `end` alone, now-1h would start the window after it ends.
     return {
-      start: parseTime(start ?? DEFAULT_WINDOW, now),
-      end: end !== undefined ? parseTime(end, now) : now,
+      start: start !== undefined ? parseTime(start, now) : endAt - DEFAULT_WINDOW_SECONDS,
+      end: endAt,
     };
   };
 
