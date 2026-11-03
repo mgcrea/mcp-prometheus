@@ -1,8 +1,7 @@
 import { z } from "zod";
 
-import { PrometheusApiError, WritesDisabledError } from "#/client/errors";
+import { PrometheusApiError } from "#/client/errors";
 import type { PromResult } from "#/client/prometheus";
-import { TimeArgError } from "#/client/time";
 
 export type ToolResult = {
   content: { type: "text"; text: string }[];
@@ -33,8 +32,6 @@ export const describeError = (err: unknown): { error: string } & Record<string, 
       ...(err.errors !== undefined ? { details: err.errors } : {}),
     };
   }
-  if (err instanceof WritesDisabledError || err instanceof TimeArgError)
-    return { error: err.message };
   if (err instanceof Error) return { error: err.message };
   return { error: "Unknown error", details: err };
 };
