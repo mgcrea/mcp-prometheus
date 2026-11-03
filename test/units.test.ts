@@ -152,4 +152,15 @@ describe("config", () => {
   it("ignores an out-of-range timeout instead of failing to start", () => {
     expect(loadConfig({ PROMETHEUS_TIMEOUT: "-5" }).timeoutSeconds).toBe(30);
   });
+
+  it("keeps a tuning value at the schema's bounds, and defaults one past them", () => {
+    expect(
+      ["0", "0.5", "600", "601"].map((v) => loadConfig({ PROMETHEUS_TIMEOUT: v }).timeoutSeconds),
+    ).toEqual([30, 0.5, 600, 30]);
+    expect(
+      ["-1", "0", "1.5", "10", "11"].map(
+        (v) => loadConfig({ PROMETHEUS_MAX_RETRIES: v }).maxRetries,
+      ),
+    ).toEqual([2, 0, 2, 10, 2]);
+  });
 });

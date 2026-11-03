@@ -50,6 +50,14 @@ const parseNumber = (value: string | undefined): number | undefined => {
   return Number.isFinite(n) ? n : undefined;
 };
 
+/**
+ * A value the schema would reject becomes undefined, so it takes the default:
+ * a bad tuning knob is not worth refusing to start over. The bounds live only
+ * in the schema.
+ */
+const withinSchema = <T>(schema: z.ZodType<T>, value: T | undefined): T | undefined =>
+  value !== undefined && schema.safeParse(value).success ? value : undefined;
+
 /** Maps "" to undefined, so an empty env var means "unset" rather than "empty". */
 const trimmed = (value: string | undefined): string | undefined => {
   const t = value?.trim();
@@ -133,17 +141,8 @@ export const loadConfig = (env: NodeJS.ProcessEnv = process.env): Config => {
     token,
     headers: parseHeaders(env.PROMETHEUS_HEADERS, problems),
     allowWrites: parseBool(env.PROMETHEUS_ALLOW_WRITES),
-    timeoutSeconds:
-      timeoutSeconds !== undefined && timeoutSeconds > 0 && timeoutSeconds <= 600
-        ? timeoutSeconds
-        : undefined,
-    maxRetries:
-      maxRetries !== undefined &&
-      Number.isInteger(maxRetries) &&
-      maxRetries >= 0 &&
-      maxRetries <= 10
-        ? maxRetries
-        : undefined,
+    timeoutSeconds: withinSchema(ConfigSchema.shape.timeoutSeconds.unwrap(), timeoutSeconds),
+    maxRetries: withinSchema(ConfigSchema.shape.maxRetries.unwrap(), maxRetries),
     uiLinks: parseBool(env.PROMETHEUS_UI_LINKS),
     problems,
   });
