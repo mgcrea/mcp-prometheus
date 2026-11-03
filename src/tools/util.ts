@@ -68,10 +68,6 @@ export const withNotes = <T extends Record<string, unknown>>(
   ...(res.infos ? { infos: res.infos } : {}),
 });
 
-/** Drop undefined values so we never send `{"start": undefined}` upstream. */
-export const compact = <T extends Record<string, unknown>>(obj: T): Partial<T> =>
-  Object.fromEntries(Object.entries(obj).filter(([, v]) => v !== undefined)) as Partial<T>;
-
 /** Case-insensitive substring match, the filter every list tool offers. */
 export const matches = (
   needle: string | undefined,
