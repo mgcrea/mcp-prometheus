@@ -558,7 +558,14 @@ describe("alerts, rules and targets", () => {
 describe("prometheus_request", () => {
   it("only reaches /api/v1", async () => {
     const h = await connect(BASE_ENV, routes({}));
-    for (const path of ["/-/quit", "/api/v1/../-/quit", "/api/v1/query?x=1"]) {
+    // The URL parser resolves a percent-encoded dot segment exactly like `..`.
+    for (const path of [
+      "/-/quit",
+      "/api/v1/../-/quit",
+      "/api/v1/query?x=1",
+      "/api/v1/%2e%2e/%2e%2e/federate",
+      "/api/v1/.%2E/.%2e/-/healthy",
+    ]) {
       const res = await h.call("prometheus_request", { path });
       expect(res.isToolError, path).toBe(true);
     }

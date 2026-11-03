@@ -25,7 +25,9 @@ export const registerRequestTools = (server: McpServer, client: PrometheusClient
         path: z
           .string()
           .regex(PATH_RE, "The path must start with /api/v1/ and contain no query string or `..`.")
-          .refine((p) => !p.includes(".."), "The path must not contain `..`.")
+          // `%2e%2e`, `.%2e` and `%2e.` are dot segments too: the URL parser
+          // resolves them exactly like `..`, out of /api/v1 and past any prefix.
+          .refine((p) => !/(?:\.|%2e){2}/i.test(p), "The path must not contain `..`.")
           .describe('API path, starting with /api/v1/, e.g. "/api/v1/format_query".'),
         params: z
           .record(z.string(), z.union([z.string(), z.array(z.string())]))
