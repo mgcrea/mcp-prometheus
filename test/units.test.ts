@@ -153,6 +153,14 @@ describe("config", () => {
     expect(loadConfig({ PROMETHEUS_TIMEOUT: "-5" }).timeoutSeconds).toBe(30);
   });
 
+  it("reads PROMETHEUS_TIMEOUT as seconds or as a Prometheus duration", () => {
+    expect(
+      ["60", "60s", "2m", "1m30s", "1.5"].map(
+        (v) => loadConfig({ PROMETHEUS_TIMEOUT: v }).timeoutSeconds,
+      ),
+    ).toEqual([60, 60, 120, 90, 1.5]);
+  });
+
   it("keeps a tuning value at the schema's bounds, and defaults one past them", () => {
     expect(
       ["0", "0.5", "600", "601"].map((v) => loadConfig({ PROMETHEUS_TIMEOUT: v }).timeoutSeconds),

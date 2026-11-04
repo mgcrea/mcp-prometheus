@@ -57,7 +57,7 @@ onto a volume sized for one).
 | `PROMETHEUS_TOKEN`                            | no       | Bearer token instead of basic auth.                                                    |
 | `PROMETHEUS_HEADERS`                          | no       | Extra headers as JSON, e.g. `{"X-Scope-OrgID":"tenant-1"}` for Mimir.                  |
 | `PROMETHEUS_ALLOW_WRITES`                     | no       | `1` to register the admin tools.                                                       |
-| `PROMETHEUS_TIMEOUT`                          | no       | Query timeout in seconds (default 30).                                                 |
+| `PROMETHEUS_TIMEOUT`                          | no       | Query timeout, as seconds or a duration such as `60s` (default 30).                    |
 | `PROMETHEUS_MAX_RETRIES`                      | no       | Retries for 429 and proxy 5xx (default 2). Query timeouts are never retried.           |
 | `PROMETHEUS_UI_LINKS`                         | no       | `0` to drop the Prometheus UI link from query results.                                 |
 

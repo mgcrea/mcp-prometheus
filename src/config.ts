@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { parseDuration } from "#/client/time";
+
 const ConfigSchema = z
   .object({
     /**
@@ -131,7 +133,11 @@ export const loadConfig = (env: NodeJS.ProcessEnv = process.env): Config => {
     problems.push("PROMETHEUS_TOKEN and PROMETHEUS_USERNAME/PASSWORD are both set; keep only one.");
   }
 
-  const timeoutSeconds = parseNumber(env.PROMETHEUS_TIMEOUT);
+  // `60s` and `2m` as well as bare seconds: the duration grammar Prometheus's
+  // own `timeout` parameter uses, and what people write for a timeout.
+  const rawTimeout = trimmed(env.PROMETHEUS_TIMEOUT);
+  const timeoutSeconds =
+    rawTimeout !== undefined ? (parseDuration(rawTimeout) ?? parseNumber(rawTimeout)) : undefined;
   const maxRetries = parseNumber(env.PROMETHEUS_MAX_RETRIES);
 
   return ConfigSchema.parse({
