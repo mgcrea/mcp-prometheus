@@ -595,6 +595,52 @@ describe("alerts, rules and targets", () => {
   });
 });
 
+describe("prometheus_get_tsdb_status", () => {
+  it("turns the top-N lists into objects and the head range, in milliseconds, into times", async () => {
+    const h = await connect(
+      BASE_ENV,
+      routes({
+        "/api/v1/status/tsdb": {
+          headStats: {
+            numSeries: 812_345,
+            numLabelPairs: 4210,
+            chunkCount: 901_000,
+            // Milliseconds, unlike every other time in the API.
+            minTime: (NOW - 7200) * 1000,
+            maxTime: NOW * 1000,
+          },
+          seriesCountByMetricName: [
+            { name: "apiserver_request_duration_seconds_bucket", value: 40_000 },
+            { name: "etcd_request_duration_seconds_bucket", value: 21_000 },
+          ],
+          labelValueCountByLabelName: [{ name: "pod", value: 1200 }],
+          memoryInBytesByLabelName: [{ name: "__name__", value: 5_000_000 }],
+          seriesCountByLabelValuePair: [{ name: "namespace=monitoring", value: 30_000 }],
+        },
+      }),
+    );
+    const res = await h.call("prometheus_get_tsdb_status", { limit: 5 });
+    expect((h.urls()[0] as URL).searchParams.get("limit")).toBe("5");
+    expect(res).toEqual({
+      isToolError: false,
+      head: {
+        series: 812_345,
+        labelPairs: 4210,
+        chunks: 901_000,
+        from: "2026-01-31T10:00:00Z",
+        to: "2026-01-31T12:00:00Z",
+      },
+      seriesByMetric: {
+        apiserver_request_duration_seconds_bucket: 40_000,
+        etcd_request_duration_seconds_bucket: 21_000,
+      },
+      valuesByLabel: { pod: 1200 },
+      seriesByLabelPair: { "namespace=monitoring": 30_000 },
+      memoryBytesByLabel: { __name__: 5_000_000 },
+    });
+  });
+});
+
 describe("prometheus_request", () => {
   it("only reaches /api/v1", async () => {
     const h = await connect(BASE_ENV, routes({}));
@@ -670,6 +716,25 @@ describe("admin tools", () => {
     const form = new URLSearchParams(h.bodyAt(1));
     expect(form.getAll("match[]")).toEqual(["x"]);
     expect(form.get("end")).toBe(String(NOW - 86_400));
+  });
+
+  it("reloads with a POST to /-/reload, which answers 200 with no body", async () => {
+    const h = await connect(WRITES, routes({ "/-/reload": new Response(null, { status: 200 }) }));
+    const res = await h.call("prometheus_reload_config");
+    expect(res).toEqual({ isToolError: false, reloaded: true });
+    expect(h.methods()).toEqual(["POST"]);
+  });
+
+  it("passes on why a reload failed, which Prometheus sends as plain text", async () => {
+    const reason =
+      "failed to reload config: couldn't load configuration (--config.file=/etc/prometheus/prometheus.yml): yaml: line 3";
+    const h = await connect(WRITES, routes({ "/-/reload": new Response(reason, { status: 500 }) }));
+    const res = await h.call("prometheus_reload_config");
+    expect(res.isToolError).toBe(true);
+    expect(res.status).toBe(500);
+    expect(res.details).toBe(reason);
+    // A bad config answers the same again: not retried.
+    expect(h.callCount()).toBe(1);
   });
 
   it("explains a 404 from an admin API that is switched off", async () => {
