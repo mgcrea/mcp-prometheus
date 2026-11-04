@@ -1,6 +1,6 @@
 {
   "name": "@mgcrea/mcp-prometheus",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Model Context Protocol server for the Prometheus HTTP API",
   "keywords": [
     "mcp",
