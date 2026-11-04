@@ -18,7 +18,6 @@ import { matches, searchArg, selectorArg, timeArg, withNotes, wrap } from "#/too
  * install), so "which namespaces exist" would include every namespace that
  * ever did. The last hour is what people mean by "exist".
  */
-const DEFAULT_WINDOW = "now-1h";
 const DEFAULT_WINDOW_SECONDS = 3600;
 
 const METRIC_NAME_LABEL = "__name__";
@@ -26,7 +25,8 @@ const METRIC_NAME_LABEL = "__name__";
 const windowArgs = {
   start: timeArg(
     "Only consider series with samples after this",
-    `${DEFAULT_WINDOW}, i.e. series that exist now. Pass now-30d to include ones that have since gone away`,
+    "an hour before end (now-1h when end is not given), i.e. series that exist now. Pass " +
+      "now-30d to include ones that have since gone away",
   ),
   end: timeArg("Only consider series with samples before this", "now"),
 };

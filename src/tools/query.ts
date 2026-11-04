@@ -83,7 +83,7 @@ export const registerQueryTools = (
         "use view=stats with sort=max to find the outliers first.",
       inputSchema: z.object({
         query: queryArg,
-        start: timeArg("Range start", "now-1h"),
+        start: timeArg("Range start", "an hour before end (now-1h when end is not given)"),
         end: timeArg("Range end", "now"),
         step: z
           .string()
