@@ -14,9 +14,11 @@ import { registerTargetTools } from "#/tools/targets";
 
 export type ToolContext = {
   config: Config;
-  /** Register the mutating tools too. Off by default — see PROMETHEUS_ALLOW_WRITES. */
-  allowWrites: boolean;
-  hasCredentials: boolean;
+  /**
+   * A URL and no configuration problems (see isConfigured). Prometheus needs
+   * no auth of its own, so this is not about credentials.
+   */
+  configured: boolean;
   /** Who answered, memoized after the first success. */
   identity: () => Promise<Identity>;
   /** The whole metadata table, cached briefly: it is ~400 KB and changes on deploys, not queries. */
@@ -30,15 +32,14 @@ const METADATA_TTL_MS = 5 * 60 * 1000;
 export const createToolContext = (
   client: PrometheusClient,
   config: Config,
-  hasCredentials: boolean,
+  configured: boolean,
   now: () => number = () => Date.now() / 1000,
 ): ToolContext => {
   let identity: Promise<Identity> | undefined;
   let metadata: { at: number; value: Promise<Record<string, MetadataEntry[]>> } | undefined;
   return {
     config,
-    allowWrites: config.allowWrites,
-    hasCredentials,
+    configured,
     now,
     identity: () => {
       // A failure is not cached: the next call may find the VPN up.
@@ -67,7 +68,7 @@ export const createToolContext = (
 
 /**
  * Register the tools. Read tools are always registered; write tools are only
- * registered when `allowWrites` is set, so with the flag off they are not merely
+ * registered when `config.allowWrites` is set, so with the flag off they are not merely
  * refused — they are invisible, and cannot be called at all.
  */
 export const registerTools = (
@@ -79,7 +80,7 @@ export const registerTools = (
   // explain itself instead of closing the connection.
   registerAuthTools(server, ctx);
 
-  if (!ctx.hasCredentials) return;
+  if (!ctx.configured) return;
 
   registerQueryTools(server, client, ctx);
   registerMetricTools(server, client, ctx);
@@ -88,5 +89,5 @@ export const registerTools = (
   registerRequestTools(server, client);
 
   // The admin API deletes stored data. With the flag off these do not exist.
-  if (ctx.allowWrites) registerAdminTools(server, client, ctx);
+  if (ctx.config.allowWrites) registerAdminTools(server, client, ctx);
 };

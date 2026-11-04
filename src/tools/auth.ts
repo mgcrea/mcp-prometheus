@@ -28,15 +28,15 @@ export const registerAuthTools = (server: McpServer, ctx: ToolContext): void => 
       wrap(async () => {
         const { config } = ctx;
         const base = {
-          configured: ctx.hasCredentials,
+          configured: ctx.configured,
           ...(config.url ? { url: config.url } : {}),
           auth: authMode(config),
           // Names only: a header is as likely as not to carry a secret.
           ...(Object.keys(config.headers).length ? { headers: Object.keys(config.headers) } : {}),
-          writes: ctx.allowWrites ? "enabled" : "disabled",
+          writes: config.allowWrites ? "enabled" : "disabled",
           ...(config.warnings.length ? { warnings: config.warnings } : {}),
         };
-        if (!ctx.hasCredentials) return { ...base, setup: setupInstructions(config) };
+        if (!ctx.configured) return { ...base, setup: setupInstructions(config) };
         try {
           return { ...base, reachable: true, prometheus: await ctx.identity() };
         } catch (err) {
