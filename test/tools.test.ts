@@ -737,9 +737,37 @@ describe("admin tools", () => {
     expect(h.callCount()).toBe(1);
   });
 
-  it("explains a 404 from an admin API that is switched off", async () => {
+  // Prometheus's own answers (web/api/v1/api.go, web/web.go): the admin API
+  // off is an `unavailable` error on HTTP 500, the lifecycle API off a 403.
+  it("explains an admin API that is switched off", async () => {
+    const h = await connect(
+      WRITES,
+      routes({
+        "/api/v1/admin/tsdb/clean_tombstones": jsonResponse(
+          { status: "error", errorType: "unavailable", error: "admin APIs disabled" },
+          { status: 500 },
+        ),
+      }),
+    );
+    const res = await h.call("prometheus_clean_tombstones", { confirm: true });
+    expect(res.isToolError).toBe(true);
+    expect(res.remedy).toMatch(/--web.enable-admin-api/);
+    expect(h.callCount()).toBe(1);
+  });
+
+  it("explains a lifecycle API that is switched off", async () => {
+    const h = await connect(
+      WRITES,
+      routes({ "/-/reload": new Response("Lifecycle API is not enabled.", { status: 403 }) }),
+    );
+    const res = await h.call("prometheus_reload_config");
+    expect(res.isToolError).toBe(true);
+    expect(res.remedy).toMatch(/--web.enable-lifecycle/);
+  });
+
+  it("explains a 404 from a backend without the admin endpoints", async () => {
     const h = await connect(WRITES, routes({}));
     const res = await h.call("prometheus_clean_tombstones", { confirm: true });
-    expect(res.remedy).toMatch(/--web.enable-admin-api/);
+    expect(res.remedy).toMatch(/do not implement the admin API/);
   });
 });

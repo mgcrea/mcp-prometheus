@@ -1,7 +1,8 @@
 // The admin and lifecycle APIs. Registered only with PROMETHEUS_ALLOW_WRITES,
 // and even then they only work when Prometheus itself runs with
 // --web.enable-admin-api / --web.enable-lifecycle (prometheus_auth_status
-// reports both). Without the flag Prometheus answers 404 or 403.
+// reports both). Without the flag Prometheus answers an `unavailable` error
+// (HTTP 500, "admin APIs disabled") or a 403 ("Lifecycle API is not enabled.").
 //
 // Deliberately absent: /-/quit (stopping Prometheus is never an agent's call)
 // and /api/v1/admin/tsdb/snapshot (writes a full copy of the TSDB to the

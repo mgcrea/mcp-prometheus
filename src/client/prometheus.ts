@@ -84,6 +84,21 @@ export const remedyFor = (
       "step, or narrow the selector."
     );
   }
+  // Switched-off APIs, as Prometheus words them: the admin API answers an
+  // `unavailable` error (HTTP 500), the lifecycle API a plain-text 403.
+  if (/admin APIs disabled/.test(error ?? "")) {
+    return (
+      "Prometheus runs without --web.enable-admin-api, so the admin endpoints are off. Turning " +
+      "them on means restarting it with the flag (prometheus.prometheusSpec.enableAdminAPI in " +
+      "kube-prometheus-stack)."
+    );
+  }
+  if (/Lifecycle API is not enabled/.test(error ?? "")) {
+    return (
+      "Prometheus runs without --web.enable-lifecycle, so /-/reload is off. Under " +
+      "prometheus-operator the config-reloader sidecar reloads on its own."
+    );
+  }
   if (status === 401) {
     return (
       "The credentials were rejected. Check PROMETHEUS_USERNAME / PROMETHEUS_PASSWORD (basic " +
@@ -95,7 +110,8 @@ export const remedyFor = (
   if (status === 404) {
     return (
       "Not found. Check that PROMETHEUS_URL includes any path prefix Prometheus is served " +
-      "under. Admin endpoints answer 404 unless Prometheus runs with --web.enable-admin-api."
+      "under. Prometheus-compatible backends such as Thanos and Mimir do not implement the " +
+      "admin API."
     );
   }
   if (status === 405 || status === 501) {
@@ -208,7 +224,12 @@ export class PrometheusClient {
       }
 
       if (!res.ok || envelope?.status === "error") {
-        const remedy = remedyFor(res.status, envelope?.errorType, envelope?.error);
+        // Outside the envelope (`/-/reload`), the plain-text body is the error.
+        const remedy = remedyFor(
+          res.status,
+          envelope?.errorType,
+          envelope?.error ?? (typeof parsed === "string" ? parsed : undefined),
+        );
         const message = envelope?.error
           ? `${envelope.errorType ?? "error"}: ${envelope.error}`
           : `${method} ${path} failed: HTTP ${res.status} ${res.statusText}`.trim();
