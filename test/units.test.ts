@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { parseExternalLabels } from "#/client/identity";
+import { backoffMs, retryAfterMs } from "#/client/prometheus";
 import { baseMetricName, round, splitCommonLabels, toValue } from "#/client/shape";
 import { autoStep, formatDuration, parseDuration, parseTime } from "#/client/time";
 import { isConfigured, loadConfig, setupInstructions } from "#/config";
@@ -51,6 +52,30 @@ describe("times", () => {
     expect(autoStep(7200, 60)).toBe(120);
     expect(autoStep(6 * 3600, 60)).toBe(600);
     expect(autoStep(7 * 86_400, 60)).toBe(10_800);
+  });
+});
+
+/** A 429 carrying the given Retry-After header, or none. */
+const withRetryAfter = (value?: string) =>
+  new Response(null, {
+    status: 429,
+    headers: value === undefined ? {} : { "Retry-After": value },
+  });
+
+describe("retry timing", () => {
+  it("doubles the backoff from 500ms and caps it at 4s", () => {
+    expect([0, 1, 2, 3, 4, 10].map(backoffMs)).toEqual([500, 1000, 2000, 4000, 4000, 4000]);
+  });
+
+  it("honours Retry-After in seconds, clamped to 0-30s", () => {
+    expect(["2", "0.5", "0", "-3", "120"].map((v) => retryAfterMs(withRetryAfter(v)))).toEqual([
+      2000, 500, 0, 0, 30_000,
+    ]);
+  });
+
+  it("leaves an HTTP-date or missing Retry-After to the backoff", () => {
+    expect(retryAfterMs(withRetryAfter("Wed, 21 Oct 2026 07:28:00 GMT"))).toBeUndefined();
+    expect(retryAfterMs(withRetryAfter())).toBeUndefined();
   });
 });
 
