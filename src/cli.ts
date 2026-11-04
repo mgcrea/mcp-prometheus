@@ -42,7 +42,7 @@ const main = async (): Promise<void> => {
     `prometheus-mcp connected (url=${config.url ?? "MISSING"}, auth=${authMode(config)}, ` +
       `writes=${config.allowWrites ? "ENABLED" : "disabled"})`,
   );
-  for (const line of setupInstructions(config)) stderrLogger.warn(line);
+  for (const line of [...setupInstructions(config), ...config.warnings]) stderrLogger.warn(line);
 
   // Which Prometheus answered, after connecting so a slow one never delays the
   // handshake. kube-prometheus-stack looks the same on every cluster, so this

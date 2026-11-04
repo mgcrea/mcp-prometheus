@@ -32,6 +32,12 @@ const ConfigSchema = z
      * reported through prometheus_auth_status instead.
      */
     problems: z.array(z.string()).default([]),
+    /**
+     * Tuning values that could not be read and were replaced by their default.
+     * Unlike `problems` they disable nothing: a wrong timeout is no reason to
+     * lose every tool. Reported by prometheus_auth_status and at startup.
+     */
+    warnings: z.array(z.string()).default([]),
   })
   .strict();
 
@@ -39,10 +45,17 @@ export type Config = z.infer<typeof ConfigSchema>;
 
 export type AuthMode = "basic" | "bearer" | "none";
 
-const parseBool = (value: string | undefined): boolean | undefined => {
+const TRUE_WORDS = ["1", "true", "yes", "on"];
+const FALSE_WORDS = ["0", "false", "no", "off"];
+
+/** An unrecognised spelling is left to the default and warned about, never guessed. */
+const parseBool = (name: string, value: string | undefined, warnings: string[]) => {
   const t = trimmed(value);
   if (t === undefined) return undefined;
-  return ["1", "true", "yes", "on"].includes(t.toLowerCase());
+  if (TRUE_WORDS.includes(t.toLowerCase())) return true;
+  if (FALSE_WORDS.includes(t.toLowerCase())) return false;
+  warnings.push(`${name}="${t}" is not one of 1/0, true/false, yes/no, on/off; using the default.`);
+  return undefined;
 };
 
 const parseNumber = (value: string | undefined): number | undefined => {
@@ -59,6 +72,22 @@ const parseNumber = (value: string | undefined): number | undefined => {
  */
 const withinSchema = <T>(schema: z.ZodType<T>, value: T | undefined): T | undefined =>
   value !== undefined && schema.safeParse(value).success ? value : undefined;
+
+/** withinSchema for an env var, warning when a value was set but cannot be used. */
+const tuning = <T>(
+  name: string,
+  raw: string | undefined,
+  value: T | undefined,
+  schema: z.ZodType<T>,
+  expected: string,
+  warnings: string[],
+): T | undefined => {
+  const t = trimmed(raw);
+  if (t === undefined) return undefined;
+  const kept = withinSchema(schema, value);
+  if (kept === undefined) warnings.push(`${name}="${t}" is not ${expected}; using the default.`);
+  return kept;
+};
 
 /** Maps "" to undefined, so an empty env var means "unset" rather than "empty". */
 const trimmed = (value: string | undefined): string | undefined => {
@@ -97,6 +126,7 @@ const parseHeaders = (
  */
 export const loadConfig = (env: NodeJS.ProcessEnv = process.env): Config => {
   const problems: string[] = [];
+  const warnings: string[] = [];
 
   let url = trimmed(env.PROMETHEUS_URL);
   if (url !== undefined) {
@@ -146,11 +176,26 @@ export const loadConfig = (env: NodeJS.ProcessEnv = process.env): Config => {
     password,
     token,
     headers: parseHeaders(env.PROMETHEUS_HEADERS, problems),
-    allowWrites: parseBool(env.PROMETHEUS_ALLOW_WRITES),
-    timeoutSeconds: withinSchema(ConfigSchema.shape.timeoutSeconds.unwrap(), timeoutSeconds),
-    maxRetries: withinSchema(ConfigSchema.shape.maxRetries.unwrap(), maxRetries),
-    uiLinks: parseBool(env.PROMETHEUS_UI_LINKS),
+    allowWrites: parseBool("PROMETHEUS_ALLOW_WRITES", env.PROMETHEUS_ALLOW_WRITES, warnings),
+    timeoutSeconds: tuning(
+      "PROMETHEUS_TIMEOUT",
+      env.PROMETHEUS_TIMEOUT,
+      timeoutSeconds,
+      ConfigSchema.shape.timeoutSeconds.unwrap(),
+      "seconds or a duration up to 10m, e.g. 60 or 60s",
+      warnings,
+    ),
+    maxRetries: tuning(
+      "PROMETHEUS_MAX_RETRIES",
+      env.PROMETHEUS_MAX_RETRIES,
+      maxRetries,
+      ConfigSchema.shape.maxRetries.unwrap(),
+      "a whole number from 0 to 10",
+      warnings,
+    ),
+    uiLinks: parseBool("PROMETHEUS_UI_LINKS", env.PROMETHEUS_UI_LINKS, warnings),
     problems,
+    warnings,
   });
 };
 

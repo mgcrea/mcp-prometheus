@@ -65,7 +65,9 @@ A self-signed certificate needs `NODE_EXTRA_CA_CERTS=/path/to/ca.pem`.
 
 A configuration mistake — a malformed URL, a token _and_ basic auth, invalid
 `PROMETHEUS_HEADERS` — never stops the server from starting. It starts with only
-`prometheus_auth_status`, which says what to fix.
+`prometheus_auth_status`, which says what to fix. An unreadable tuning value
+(`PROMETHEUS_TIMEOUT=soon`, `PROMETHEUS_UI_LINKS=maybe`) disables nothing: it falls back
+to its default, and `prometheus_auth_status` and the startup log list it under `warnings`.
 
 ### Which Prometheus is this?
 

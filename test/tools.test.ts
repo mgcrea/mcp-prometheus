@@ -176,6 +176,14 @@ describe("auth", () => {
     expect(res.details).toBeUndefined();
   });
 
+  it("reports an unreadable tuning value as a warning, with every tool still registered", async () => {
+    const h = await connect({ ...BASE_ENV, PROMETHEUS_TIMEOUT: "soon" }, routes(identity));
+    expect(await h.toolNames()).toEqual(READ_TOOLS);
+    const res = await h.call("prometheus_auth_status");
+    expect(res.configured).toBe(true);
+    expect(res.warnings).toEqual([expect.stringMatching(/^PROMETHEUS_TIMEOUT="soon"/)]);
+  });
+
   it("treats a login page answering 200 as unreachable, not as an answer", async () => {
     // An SSO proxy (oauth2-proxy, Cloudflare Access, ingress auth-signin)
     // redirects to its sign-in page, which fetch follows to a 200.

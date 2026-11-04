@@ -153,6 +153,44 @@ describe("config", () => {
     expect(loadConfig({ PROMETHEUS_TIMEOUT: "-5" }).timeoutSeconds).toBe(30);
   });
 
+  it("warns about an unreadable tuning value, applies its default, and stays configured", () => {
+    const config = loadConfig({
+      PROMETHEUS_URL: "https://prom.test",
+      PROMETHEUS_TIMEOUT: "soon",
+      PROMETHEUS_MAX_RETRIES: "lots",
+      PROMETHEUS_ALLOW_WRITES: "enable",
+      PROMETHEUS_UI_LINKS: "nope",
+    });
+    expect(isConfigured(config)).toBe(true);
+    expect(config).toMatchObject({
+      timeoutSeconds: 30,
+      maxRetries: 2,
+      allowWrites: false,
+      uiLinks: true,
+    });
+    expect(config.warnings.map((w) => w.split("=")[0])).toEqual([
+      "PROMETHEUS_ALLOW_WRITES",
+      "PROMETHEUS_TIMEOUT",
+      "PROMETHEUS_MAX_RETRIES",
+      "PROMETHEUS_UI_LINKS",
+    ]);
+  });
+
+  it("reads every documented boolean spelling without a warning", () => {
+    for (const [v, expected] of [
+      ["1", true],
+      ["Yes", true],
+      ["on", true],
+      ["0", false],
+      ["false", false],
+      ["OFF", false],
+    ] as const) {
+      const config = loadConfig({ PROMETHEUS_UI_LINKS: v });
+      expect(config.uiLinks, v).toBe(expected);
+      expect(config.warnings, v).toEqual([]);
+    }
+  });
+
   it("reads PROMETHEUS_TIMEOUT as seconds or as a Prometheus duration", () => {
     expect(
       ["60", "60s", "2m", "1m30s", "1.5"].map(
