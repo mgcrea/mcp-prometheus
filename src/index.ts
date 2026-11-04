@@ -7,7 +7,7 @@ export {
   type PrometheusClientOptions,
   type PromResult,
 } from "#/client/prometheus";
-export { PrometheusApiError, WritesDisabledError } from "#/client/errors";
+export { PrometheusApiError } from "#/client/errors";
 export { authHeaders, type Logger } from "#/client/auth";
 export { fetchIdentity, type Identity } from "#/client/identity";
 export { registerTools, createToolContext, type ToolContext } from "#/tools/index";

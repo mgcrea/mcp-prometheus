@@ -28,15 +28,3 @@ export class PrometheusApiError extends Error {
     this.errors = opts.errors;
   }
 }
-
-/** Thrown when a write path is reached while PROMETHEUS_ALLOW_WRITES is off. */
-export class WritesDisabledError extends Error {
-  override readonly name = "WritesDisabledError";
-
-  constructor(what: string) {
-    super(
-      `${what} is a write operation, but writes are disabled. ` +
-        `Set PROMETHEUS_ALLOW_WRITES=1 to enable mutating tools.`,
-    );
-  }
-}
